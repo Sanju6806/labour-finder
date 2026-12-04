@@ -1,0 +1,61 @@
+# Full stack: PostgreSQL + user-service + labour-service + React UI behind nginx.
+# Run:  docker compose up --build    then open http://localhost:3000
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: labourfinder
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-labourfinder}
+      POSTGRES_DB: postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U labourfinder"]
+      interval: 5s
+      retries: 10
+
+  user-service:
+    build: ./user-service
+    environment:
+      SPRING_PROFILES_ACTIVE: postgres
+      DB_URL: jdbc:postgresql://postgres:5432/userdb
+      DB_USERNAME: labourfinder
+      DB_PASSWORD: ${DB_PASSWORD:-labourfinder}
+      LABOUR_SERVICE_URL: http://labour-service:8082
+      CORS_ORIGINS: http://localhost:3000
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  labour-service:
+    build: ./labour-service
+    environment:
+      SPRING_PROFILES_ACTIVE: postgres
+      DB_URL: jdbc:postgresql://postgres:5432/labourdb
+      DB_USERNAME: labourfinder
+      DB_PASSWORD: ${DB_PASSWORD:-labourfinder}
+      USER_SERVICE_URL: http://user-service:8081
+      CORS_ORIGINS: http://localhost:3000
+      SEED_DEMO_DATA: "true"
+    ports:
+      - "8082:8082"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - user-service
+      - labour-service
+
+volumes:
+  pgdata:
+
